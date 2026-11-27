@@ -17,6 +17,7 @@ Multi-agent loop run via Herdr panes.
 ## Rules
 - Keep messages short; send diffs, not full files.
 - Tests must pass before review.
+- Don't re-run tests (cargo test/clippy, regtest) another pane already ran on the same code. Re-run only after an edit since that run; reviewers use the Writer's reported results.
 - Only Orchestrator talks to the user.
 - Timeouts: use half of the current values. Only builds get long timeouts; command runs use short, heuristic timeouts. Block-mining waits may keep their current values.
 - No code comments. Writer does not add comments; reviewers flag any added comment as an issue. Exception: `///` doc comments required by a crate's `missing_docs` lint.
