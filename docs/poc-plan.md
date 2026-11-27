@@ -125,10 +125,11 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 
 ### M3. 데모 보강
 
-- [ ] watcher 사이드카: lockup 감시, preimage 추출, `/settle` 호출
-- [ ] 사용자 오프라인 시나리오: watcher가 settle, 사용자는 나중에 발행
-- [ ] deadline 초과 시나리오: mint가 cancel, quote `CANCELLED`
-- [ ] 데모 스크립트와 발표 자료
+- [x] watcher 사이드카: lockup 감시, preimage 추출, `/settle` 호출
+- [x] 사용자 오프라인 시나리오: watcher가 settle, 사용자는 나중에 발행
+- [x] deadline 초과 시나리오: mint가 cancel, quote `CANCELLED`
+- [x] 데모 스크립트 (`scripts/demo.sh`)
+- [ ] 발표 자료 (보류: 스크립트만 진행)
 
 ## 먼저 확인할 위험
 
