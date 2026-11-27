@@ -10,7 +10,7 @@
 
 This document describes minting ecash with the `bolt11_hold` payment method. The wallet chooses the payment hash of a BOLT11 invoice, and the mint holds the incoming HTLCs until the matching preimage is revealed to it. This makes a mint quote conditional on a secret that the mint does not know, as required by submarine swaps and other atomic exchanges. It is an extension of [NUT-04][04], which covers the protocol steps of minting ecash shared by any supported payment method.
 
-This NUT defines minting only.
+This NUT defines minting only. A mint **MAY** additionally watch an on-chain output that the wallet funds, and settle the quote by itself once that output reveals the preimage; see [Lockup auto-settle](#lockup-auto-settle).
 
 ## Overview
 
@@ -43,13 +43,15 @@ For the `bolt11_hold` method, the wallet includes the following specific `PostMi
   "pubkey": <str>,
   "payment_hash": <hex_str>,
   "description": <str>, // Optional
-  "min_final_cltv_expiry_delta": <int> // Optional
+  "min_final_cltv_expiry_delta": <int>, // Optional
+  "lockup": {"script": <hex_str>} // Optional
 }
 ```
 
 - `pubkey` is a [NUT-20][20] public key. The mint **MUST** reject a request without it with error code `20009`.
 - `payment_hash` is the hex-encoded 32-byte SHA-256 hash of a preimage.
 - `min_final_cltv_expiry_delta` is the minimum final CLTV delta, in blocks, requested for the invoice. The mint **MUST** reject a value outside the range in its settings with error code `20016`. The mint uses the minimum of that range when the field is omitted.
+- `lockup` is the redeem script of the on-chain output the wallet funds. It is optional and is described in [Lockup auto-settle](#lockup-auto-settle).
 
 The mint **MUST** reject a `payment_hash` that appears in any other mint quote or melt quote known to it with error code `20015`.
 
@@ -218,6 +220,66 @@ Response:
 
 The mint **MUST NOT** cancel held HTLCs while the block height does not exceed `settle_deadline`. After that height, the mint **SHOULD** cancel them early enough to avoid an on-chain resolution of the channel, and sets `hold_state` to `"CANCELLED"`.
 
+## Lockup auto-settle
+
+Settling normally requires someone who learns the preimage to submit it (see [Settling](#settling)). A mint **MAY** instead learn the preimage by itself from the on-chain output that the wallet funds, so that a wallet that is offline for the whole lockup still gets its quote `"SETTLED"`. This capability is optional, and the rest of this NUT does not depend on it.
+
+The wallet includes `lockup` in the quote request, which carries the redeem script of the P2WSH output of the swap:
+
+```json
+{
+  "lockup": {
+    "script": <hex_str>
+  }
+}
+```
+
+`script` is the hex-encoded redeem script of the swap HTLC, as produced by the counterparty's software. Its claim branch pays out to a spend whose witness reveals a preimage that hashes to the payment hash, and its refund branch pays the wallet, which funds the lockup, back after a locktime. The mint **MUST** verify that the script matches that template and that its claim branch commits to `RIPEMD160(payment_hash)`. The mint **MUST** reject a script it does not recognise, or that commits to anything else, with error code `20017`. A mint that advertises `auto_settle_onchain` as `false` in its [settings](#mint-settings) **MUST** reject a request carrying `lockup` with the same code.
+
+Once the quote exists, the mint **MUST** watch the P2WSH output of `script`. When that output is spent by a transaction whose witness reveals a preimage `P` with `SHA256(P)` equal to `payment_hash`, and the current block height does not exceed `settle_deadline`, the mint performs the steps of [Settling](#settling) by itself: it persists `P`, settles the held HTLCs, sets `hold_state` to `"SETTLED"`, and increases `amount_paid` by `amount`. If the quote is not `"HELD"` yet, or settlement fails, the mint keeps retrying.
+
+The mint **MUST NOT** settle from the lockup:
+
+- when the current block height exceeds `settle_deadline`,
+- when the witness of the spending transaction does not reveal a preimage matching `payment_hash`, for example because the wallet took the refund branch, or
+- when `hold_state` is `"CANCELLED"`.
+
+The mint **MUST** keep watching a quote until one of these happens:
+
+- the quote is `"SETTLED"` or `"CANCELLED"`. An `"UNPAID"` invoice that expires is cancelled by the mint and can no longer be paid, so such a quote ends up here,
+- the block height exceeds `settle_deadline`, or
+- the mint no longer knows the invoice, for example because it was deleted or garbage collected.
+
+Watching **MUST** survive a restart of the mint, including for a spend that confirmed while the mint was offline.
+
+Auto-settle adds an alternative way to settle, not an alternative way to be paid: submitting the preimage to the endpoint of [Settling](#settling) **MUST** stay available, and the two paths **MUST** be idempotent with each other.
+
+### Example
+
+Request with curl:
+
+```bash
+curl -X POST https://mint.host:3338/v1/mint/quote/bolt11_hold -H "Content-Type: application/json" -d \
+'{
+  "amount": 10000,
+  "unit": "sat",
+  "pubkey": "03d56ce4e446a85bbdaa547b4ec2b073d40ff802831352b8272b7dd7a4de5a7cac",
+  "payment_hash": "ec4916dd28fc4c10d78e287ca5d9cc51ee1ae73cbfde08c6b37324cbfaac8bc5",
+  "lockup": {"script": "8201208763a914...68ac"}
+}'
+```
+
+The response is a `PostMintQuoteBolt11HoldResponse` as in [Mint Quote](#mint-quote), with `hold_state` `"UNPAID"`. When the counterparty pays the invoice, the quote becomes `"HELD"`. The wallet then funds the lockup, and when the counterparty claims it the revealed preimage makes the quote `"SETTLED"` without anyone calling the settle endpoint.
+
+### Security
+
+Once the counterparty spends the lockup, the preimage is public in the spending transaction, so the mint learns nothing that any other observer of the chain could not learn. Auto-settle therefore adds no new trust and changes no safety property of this NUT:
+
+- The mint **MUST** verify `SHA256(P)` against `payment_hash` before settling; a witness that reveals another preimage **MUST NOT** settle the quote.
+- Minting ecash still requires the [NUT-20][20] signature of the wallet, so auto-settle **MUST NOT** increase `amount_issued` by itself.
+- `settle_deadline` still bounds the mint's promise, and the mint **MUST NOT** settle a lockup when the current block height exceeds `settle_deadline`.
+- The mint learns the `payment_hash` of the swap and the swap keys and locktime from `script`. A wallet that does not want the mint to know these **MUST NOT** send `lockup`.
+
 ## Internal settlement
 
 The mint **MUST NOT** mark a `bolt11_hold` quote as paid through internal settlement with a melt quote. The mint **MUST** reject a melt quote for the invoice of one of its own `bolt11_hold` quotes.
@@ -239,6 +301,7 @@ The following options **MUST** be set:
 - `min_final_cltv_expiry_delta` and `max_final_cltv_expiry_delta` bound the final CLTV delta a wallet can request. The minimum is used when the request omits it.
 - `settle_margin_blocks` is the number of blocks the mint subtracts from the lowest HTLC expiry height to compute `settle_deadline`.
 - `max_pending_quotes` is the maximum number of `"UNPAID"` or `"HELD"` quotes the mint accepts across all users.
+- `auto_settle_onchain` is `true` when the mint settles a quote from the lockup given in its request, as described in [Lockup auto-settle](#lockup-auto-settle). A wallet **MUST NOT** send `lockup` to a mint that does not advertise `true`.
 
 ### Example `MintMethodSetting`
 
@@ -252,7 +315,8 @@ The following options **MUST** be set:
     "min_final_cltv_expiry_delta": 144,
     "max_final_cltv_expiry_delta": 576,
     "settle_margin_blocks": 12,
-    "max_pending_quotes": 100
+    "max_pending_quotes": 100,
+    "auto_settle_onchain": true
   }
 }
 ```
@@ -267,6 +331,7 @@ The following options **MUST** be set:
 | 20014 | Settle deadline has passed                       |
 | 20015 | Payment hash already used                        |
 | 20016 | Final CLTV expiry delta outside of allowed range |
+| 20017 | Lockup script invalid or not supported           |
 
 [04]: 04.md
 [17]: 17.md

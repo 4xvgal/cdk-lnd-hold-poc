@@ -206,6 +206,17 @@ run_flow() {
         fail "20016 final CLTV delta below the minimum -> $code $(jq -c . "$STATE/error.json")"
     fi
 
+    local lockup_script
+    lockup_script=8201208763a914ea4beb47def8492389a1e16634795441e1b8724588210311111111111111111111111111111111111111111111111111111111111111116775022003b1752102222222222222222222222222222222222222222222222222222222222222222268ac
+    code=$(curl -sS --max-time 10 -o "$STATE/error.json" -w '%{http_code}' -X POST "$MINT_URL_QUOTE" \
+        -H 'Content-Type: application/json' \
+        -d "{\"amount\":$AMOUNT,\"unit\":\"sat\",\"pubkey\":\"$PUBKEY\",\"payment_hash\":\"$(preimage_hash "$(new_preimage)")\",\"lockup\":{\"script\":\"$lockup_script\"}}")
+    if [[ $code == 400 && $(jq -r '.code' "$STATE/error.json") == 20017 ]]; then
+        pass "20017 lockup script of another payment hash"
+    else
+        fail "20017 lockup script of another payment hash -> $code $(jq -c . "$STATE/error.json")"
+    fi
+
     step "deadline: 20014 while held, then 20013 after the cancel"
     local preimage3 hash3 quote3 invoice3 deadline3 tip3 mine3
     preimage3=$(new_preimage)
