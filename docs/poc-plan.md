@@ -56,8 +56,8 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 | --- | --- | --- |
 | 인보이스 `min_final_cltv` | 432 | 서버 허용 상한 435 (`MAX_MIN_FINAL_CLTV_DELTA`) |
 | 온체인 lockup 기한 | 현재 + 60~100 | `MIN_LOCKTIME_DELTA`, `MAX_LOCKTIME_DELTA` |
-| `settle_margin_blocks` | 12 | mint 설정 |
-| `settle_deadline` | 약 현재 + 420 | 최소 HTLC 만료 높이 − margin |
+| `settle_margin_blocks` | 22 | mint 설정. LND `invoices.holdexpirydelta`(v0.21.8 기본 18)보다 커야 함 |
+| `settle_deadline` | 약 현재 + 410 | 최소 HTLC 만료 높이 − margin |
 
 사용자는 `settle_deadline > lockup 기한 + 여유`일 때만 4단계로 간다. Electrum의 안전 조건 `onchain_locktime < LN_locktime`과 같다.
 
