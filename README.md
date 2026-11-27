@@ -1,6 +1,17 @@
 # cdk-lnd-hold-poc
 
-POC for NUT-XX `bolt11_hold`: an Electrum user swaps on-chain BTC for Cashu ecash. The mint holds the swap server's HTLC with an LND hold invoice and settles it with the preimage revealed on-chain.
+NUT-XX `bolt11_hold` and a POC: a Cashu mint opens an on-chain deposit path without
+running its own on-chain wallet or managing liquidity for it.
+
+An Electrum user swaps on-chain BTC for ecash through an existing submarine swap server.
+The mint only holds the swap server's Lightning payment with an LND hold invoice and
+settles it with the preimage revealed on-chain.
+
+- No on-chain wallet, UTXOs or fee management at the mint. The swap server handles the chain.
+- Inbound liquidity comes from the swap server's Lightning payment.
+- No new trust: the mint settles only with the preimage, and only the user's NUT-20 key can mint.
+- The user can go offline after funding; the mint settles from the on-chain claim.
+- Works with an unmodified Electrum swap server.
 
 - Spec: [docs/NUT-XX-Pay-met-bolt11-hold-invoice.md](docs/NUT-XX-Pay-met-bolt11-hold-invoice.md)
 
@@ -8,10 +19,19 @@ POC for NUT-XX `bolt11_hold`: an Electrum user swaps on-chain BTC for Cashu ecas
 
 Regtest, demo TUI (`scripts/demo-tui.sh`).
 
-| Scenario | Video | Flow |
-| --- | --- | --- |
-| happy | [videos/happy.mp4](videos/happy.mp4) | User funds, swap server claims, user settles and mints. |
-| auto | [videos/auto.mp4](videos/auto.mp4) | User goes offline after funding; the mint settles from the on-chain claim. |
+| Scenario| Flow |
+| --- | --- |
+| happy | User funds, swap server claims, user settles and mints. |
+| auto | User goes offline after funding; the mint settles from the on-chain claim. |
+
+**happy**
+
+https://github.com/user-attachments/assets/e28d5902-ae3e-438e-a43e-becbaf15977c
+
+**auto**
+
+https://github.com/user-attachments/assets/e41725f9-9144-472c-bcf6-36dc191d04f9
+
 
 ## What was built
 
