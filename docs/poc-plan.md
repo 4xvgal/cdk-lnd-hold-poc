@@ -83,7 +83,7 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 
 | 항목 | 위치 |
 | --- | --- |
-| `POST /v1/mint/quote/{method}/settle` 라우트 | `cdk-axum/src/custom_router.rs` |
+| `POST /v1/mint/quote/{method}/{quote_id}/settle` 라우트 | `cdk-axum/src/custom_router.rs` |
 | `SettleIncoming` RPC 추가 | `cdk-payment-processor/src/proto/payment_processor.proto` |
 | 조회 시 `extra` 갱신 | `cdk/src/mint/issue/mod.rs` (생성 시 한 번만 저장됨) |
 | hold 인보이스에 대한 내부 정산 거부 | `cdk/src/mint/melt/mod.rs` |
