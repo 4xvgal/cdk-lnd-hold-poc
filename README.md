@@ -7,6 +7,8 @@ An Electrum user swaps on-chain BTC for ecash through an existing submarine swap
 The mint only holds the swap server's Lightning payment with an LND hold invoice and
 settles it with the preimage revealed on-chain.
 
+- Hold-invoice compatible: Cashu mints can take part in Lightning protocols built on
+  hold invoices (submarine swaps, P2P escrow, bonds), with ecash users who run no node.
 - No on-chain wallet, UTXOs or fee management at the mint. The swap server handles the chain.
 - Inbound liquidity comes from the swap server's Lightning payment.
 - No new trust: the mint settles only with the preimage, and only the user's NUT-20 key can mint.
