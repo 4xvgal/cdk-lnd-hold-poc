@@ -6,6 +6,7 @@ CDK=$ROOT/cdk
 ELECTRUM=$ROOT/electrum
 STATE=/tmp/m1-live
 LND_CONTAINER=electrum-regtest-lnd
+CLI=$CDK/target/debug/examples/bolt11-hold-mint
 PROCESSOR_PORT=8090
 MINT_URL=http://127.0.0.1:3338
 MINT_URL_QUOTE=$MINT_URL/v1/mint/quote/bolt11_hold
@@ -20,6 +21,7 @@ PASSED=0
 
 export HOME=~
 export PATH=$ELECTRUM/env/bin:$PATH
+export BOLT11_HOLD_CLI_DIR=$STATE/wallet
 
 install_electrumx() {
     local src=${ELECTRUMX_SRC:-/home/jin/github.com/electrumx}
@@ -285,10 +287,9 @@ post_quote() {
 }
 
 create_quote() {
-    local hash=$1 cltv=$2 out=$3 code
-    code=$(post_quote "$hash" "$cltv" "$out")
-    if [[ $code != 200 ]]; then
-        log "quote creation failed: http $code $(jq -c . "$out" 2> /dev/null || cat "$out")"
+    local hash=$1 cltv=$2 out=$3
+    if ! "$CLI" quote "$MINT_URL" "$hash" "$AMOUNT" --cltv "$cltv" > "$out" 2> "$STATE/quote-err.json"; then
+        log "quote creation failed: $(cat "$out" "$STATE/quote-err.json")"
         return 1
     fi
     jq -er '.quote' "$out"
@@ -298,26 +299,28 @@ get_quote() {
     curl -sS --max-time 10 "$MINT_URL_QUOTE/$1"
 }
 
-settle_quote() {
-    local quote_id=$1 preimage=$2 out=$3
-    curl -sS --max-time 20 -o "$out" -w '%{http_code}' -X POST "$MINT_URL_QUOTE/$quote_id/settle" \
-        -H 'Content-Type: application/json' -d "{\"preimage\":\"$preimage\"}"
+settle_cli() {
+    local quote_id=$1 preimage=$2
+    "$CLI" settle "$quote_id" "$preimage" 2> "$STATE/settle-err.json"
 }
 
 expect_error() {
-    local label=$1 quote_id=$2 preimage=$3 expected=$4 code actual
-    code=$(settle_quote "$quote_id" "$preimage" "$STATE/error.json")
-    actual=$(jq -r '.code // "none"' "$STATE/error.json" 2> /dev/null || echo none)
-    if [[ $code == 400 && $actual == "$expected" ]]; then
+    local label=$1 quote_id=$2 preimage=$3 expected=$4 actual
+    if settle_cli "$quote_id" "$preimage" > /dev/null; then
+        fail "$label -> settle succeeded, expected $expected"
+        return
+    fi
+    actual=$(jq -r '.code // "none"' "$STATE/settle-err.json" 2> /dev/null || echo none)
+    if [[ $actual == "$expected" ]]; then
         pass "$label -> $expected"
     else
-        fail "$label -> expected 400/$expected, got $code/$actual $(jq -c . "$STATE/error.json" 2> /dev/null || true)"
+        fail "$label -> expected $expected, got $actual $(cat "$STATE/settle-err.json")"
     fi
 }
 
 run_flow() {
     step "bolt11_hold mint quote"
-    PUBKEY=$("$CDK/target/debug/examples/bolt11-hold-mint" pubkey "$SECRET_KEY")
+    PUBKEY=$("$CLI" pubkey "$SECRET_KEY")
     log "NUT-20 pubkey $PUBKEY"
 
     local preimage hash code quote_id body
@@ -325,17 +328,18 @@ run_flow() {
     hash=$(preimage_hash "$preimage")
 
     quote_id=$(create_quote "$hash" $CLTV "$STATE/quote.json")
-    log "quote $quote_id"
-    log "$(jq -c '{quote, hold_state, settle_deadline, amount_paid, payment_hash, expiry}' "$STATE/quote.json")"
+    log "quote $quote_id $(jq -c '{bolt11: .bolt11[0:20], payment_hash, expiry}' "$STATE/quote.json")"
 
-    if [[ $(jq -r '.hold_state' "$STATE/quote.json") == UNPAID && $(jq -r '.settle_deadline' "$STATE/quote.json") == null && $(jq -r '.payment_hash' "$STATE/quote.json") == "$hash" ]]; then
+    body=$($CLI status "$quote_id")
+    log "$body"
+    if [[ $(jq -r '.hold_state' <<< "$body") == UNPAID && $(jq -r '.settle_deadline' <<< "$body") == null && $(jq -r '.payment_hash' "$STATE/quote.json") == "$hash" ]]; then
         pass "quote is UNPAID with null settle_deadline and matching payment_hash"
     else
-        fail "unexpected quote response $(jq -c . "$STATE/quote.json")"
+        fail "unexpected quote response $(jq -c . <<< "$body")"
     fi
 
     local invoice
-    invoice=$(jq -r '.request' "$STATE/quote.json")
+    invoice=$(jq -r '.bolt11' "$STATE/quote.json")
 
     step "bob pays the hold invoice"
     ( cd "$ELECTRUM" && ./run_electrum --regtest -D /tmp/bob lnpay "$invoice" > "$STATE/lnpay.json" 2> "$STATE/lnpay.err" ) &
@@ -354,19 +358,18 @@ run_flow() {
     fi
 
     step "settle with the preimage"
-    code=$(settle_quote "$quote_id" "$preimage" "$STATE/settle.json")
-    log "settle http $code $(jq -c '{hold_state, settle_deadline, amount_paid}' "$STATE/settle.json")"
-    if [[ $code == 200 && $(jq -r '.hold_state' "$STATE/settle.json") == SETTLED && $(jq -r '.amount_paid' "$STATE/settle.json") == "$AMOUNT" && $(jq -r '.settle_deadline' "$STATE/settle.json") == "$deadline" ]]; then
+    if settle_cli "$quote_id" "$preimage" > "$STATE/settle.json" \
+        && [[ $(jq -r '.hold_state' "$STATE/settle.json") == SETTLED && $(jq -r '.amount_paid' "$STATE/settle.json") == "$AMOUNT" && $(jq -r '.settle_deadline' "$STATE/settle.json") == "$deadline" ]]; then
+        log "settle $(jq -c '{hold_state, settle_deadline, amount_paid}' "$STATE/settle.json")"
         pass "settle returns SETTLED with amount_paid $AMOUNT and the same settle_deadline"
     else
-        fail "unexpected settle response"
+        fail "settle failed: $(cat "$STATE/settle.json" "$STATE/settle-err.json")"
     fi
 
-    code=$(settle_quote "$quote_id" "$preimage" "$STATE/settle-again.json")
-    if [[ $code == 200 && $(jq -r '.hold_state' "$STATE/settle-again.json") == SETTLED ]]; then
+    if settle_cli "$quote_id" "$preimage" > "$STATE/settle-again.json" && [[ $(jq -r '.hold_state' "$STATE/settle-again.json") == SETTLED ]]; then
         pass "settle is idempotent"
     else
-        fail "repeat settle -> $code $(jq -c . "$STATE/settle-again.json")"
+        fail "repeat settle -> $(cat "$STATE/settle-again.json" "$STATE/settle-err.json")"
     fi
 
     wait "$lnpay_pid" || true
@@ -377,8 +380,8 @@ run_flow() {
     fi
 
     step "mint with a NUT-20 signature"
-    if "$CDK/target/debug/examples/bolt11-hold-mint" mint "$MINT_URL" "$quote_id" "$SECRET_KEY" | tee "$STATE/mint.log"; then
-        if grep -q "minted $AMOUNT sat" "$STATE/mint.log"; then
+    if "$CLI" mint "$quote_id" | tee "$STATE/mint.log"; then
+        if [[ $(jq -r '.amount' "$STATE/mint.log") == "$AMOUNT" ]]; then
             pass "minted $AMOUNT sat in ecash"
         else
             fail "mint produced the wrong amount"
@@ -429,7 +432,7 @@ run_flow() {
     preimage3=$(new_preimage)
     hash3=$(preimage_hash "$preimage3")
     quote3=$(create_quote "$hash3" $CLTV_MIN "$STATE/quote3.json")
-    invoice3=$(jq -r '.request' "$STATE/quote3.json")
+    invoice3=$(jq -r '.bolt11' "$STATE/quote3.json")
     log "quote $quote3 with min_final_cltv_expiry_delta $CLTV_MIN"
     ( cd "$ELECTRUM" && ./run_electrum --regtest -D /tmp/bob lnpay "$invoice3" --timeout 900 > "$STATE/lnpay3.json" 2> "$STATE/lnpay3.err" ) &
     local lnpay3_pid=$!
@@ -444,24 +447,23 @@ run_flow() {
     fi
     wait_for_lnd_height $((deadline3 + 1))
 
-    code=$(settle_quote "$quote3" "$preimage3" "$STATE/settle-late.json")
-    log "settle past the deadline: http $code $(jq -c '{code, detail, hold_state}' "$STATE/settle-late.json")"
-    if [[ $code == 400 && $(jq -r '.code' "$STATE/settle-late.json") == 20014 ]]; then
+    local late_code
+    if settle_cli "$quote3" "$preimage3" > /dev/null; then
+        fail "settle past the deadline succeeded"
+    fi
+    late_code=$(jq -r '.code // "none"' "$STATE/settle-err.json" 2> /dev/null || echo none)
+    log "settle past the deadline: $(cat "$STATE/settle-err.json")"
+    if [[ $late_code == 20014 ]]; then
         pass "20014 settle at height $((deadline3 + 1)) past settle_deadline $deadline3 while HELD"
-    elif [[ $code == 400 && $(jq -r '.code' "$STATE/settle-late.json") == 20013 ]]; then
+    elif [[ $late_code == 20013 ]]; then
         fail "20014 not observed: the processor cancelled before the settle landed (timing), so 20013 was returned first"
     else
-        fail "settle past the deadline -> $code $(jq -c . "$STATE/settle-late.json")"
+        fail "settle past the deadline -> $late_code $(cat "$STATE/settle-err.json")"
     fi
 
     wait_for_hold_state "$quote3" CANCELLED 60
     log "CANCELLED: $(jq -c '{hold_state, settle_deadline}' <<< "$HOLD_BODY")"
-    code=$(settle_quote "$quote3" "$preimage3" "$STATE/settle-cancelled.json")
-    if [[ $code == 400 && $(jq -r '.code' "$STATE/settle-cancelled.json") == 20013 ]]; then
-        pass "20013 settle of the cancelled quote"
-    else
-        fail "20013 settle of the cancelled quote -> $code $(jq -c . "$STATE/settle-cancelled.json")"
-    fi
+    expect_error "20013 settle of the cancelled quote" "$quote3" "$preimage3" 20013
 
     wait "$lnpay3_pid" || true
     if jq -e '.success == false' "$STATE/lnpay3.json" > /dev/null 2>&1; then
