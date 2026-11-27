@@ -100,18 +100,18 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 
 ### M0. 환경
 
-- [ ] Electrum `tests/regtest/regtest.sh swapserver_success_forward` 통과
-- [ ] regtest 스크립트에 LND 추가, bitcoind 공유
-- [ ] swapserver → LND 채널 개설, swapserver가 LND 인보이스를 결제
-- [ ] LND hold invoice를 swapserver가 결제할 때 ACCEPTED와 HTLC 개수 확인 (MPP)
+- [x] Electrum `tests/regtest/regtest.sh swapserver_success_forward` 통과
+- [x] regtest 스크립트에 LND 추가, bitcoind 공유
+- [x] swapserver → LND 채널 개설, swapserver가 LND 인보이스를 결제
+- [x] LND hold invoice를 swapserver가 결제할 때 ACCEPTED와 HTLC 개수 확인 (MPP)
 
 **완료 기준:** swapserver가 LND의 hold invoice를 결제하고, `lncli settleinvoice`로 정산된다.
 
 ### M1. Mint
 
-- [ ] `cdk-lnd-hold` processor: quote 생성, HELD 감지, settle, cancel
-- [ ] CDK fork 패치 6개
-- [ ] mintd 설정으로 `bolt11_hold` 노출
+- [x] `cdk-lnd-hold` processor: quote 생성, HELD 감지, settle, cancel
+- [x] CDK fork 패치 6개
+- [x] mintd 설정으로 `bolt11_hold` 노출
 
 **완료 기준:** curl로 quote 생성 → 다른 노드에서 `payinvoice` → `HELD`와 `settle_deadline` → `/settle` → `SETTLED` → 발행. 에러 코드 20011~20016이 각 조건에서 나온다.
 
