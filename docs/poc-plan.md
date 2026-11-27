@@ -151,7 +151,7 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 
 regtest 데모를 Textual TUI로 보여준다. UI와 로직을 분리해 둘 다 헤드리스로 테스트한다.
 
-- [ ] 이벤트 계층: 스왑 클라이언트가 단계별 JSONL 이벤트 출력 (`quote_created`, `held`, `funded`, `claimed`, `settled`, `minted`, 실패와 중단 포함). regtest E2E에서 이벤트 순서와 값 단언
+- [x] 이벤트 계층: 스왑 클라이언트가 단계별 JSONL 이벤트 출력 (`quote_created`, `held`, `funded`, `claimed`, `settled`, `minted`, 실패와 중단 포함). regtest E2E에서 이벤트 순서와 값 단언
 - [ ] Textual TUI: 온체인 잔액, 진행 타임라인(HELD 시 deadline 대 locktime 강조), ecash 잔액, 시나리오 버튼
 - [ ] 헤드리스 테스트: 녹화한 이벤트 파일로 `App.run_test()` + 스냅샷 테스트 (regtest 스택 불필요)
 - [ ] 마무리 장면(선택): ecash 토큰을 cashu.me에서 수령. 브라우저에서 로컬 mint 접근과 CORS 확인 후 결정
