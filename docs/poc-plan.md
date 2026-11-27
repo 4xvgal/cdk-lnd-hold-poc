@@ -131,7 +131,7 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 - [x] 데모 스크립트 (`scripts/demo.sh`)
 - [ ] 발표 자료 (보류: 스크립트만 진행)
 
-### M4. 워처 없이 mint가 settle (진행 중)
+### M4. 워처 없이 mint가 settle
 
 워처를 따로 두지 않고 mint가 직접 lockup을 감시해 settle한다. 사용자는 funding broadcast 직후 오프라인이 되어도 된다.
 
