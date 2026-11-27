@@ -131,6 +131,22 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 - [x] 데모 스크립트 (`scripts/demo.sh`)
 - [ ] 발표 자료 (보류: 스크립트만 진행)
 
+### M4. 워처 없이 mint가 settle (진행 중)
+
+워처를 따로 두지 않고 mint가 직접 lockup을 감시해 settle한다. 사용자는 funding broadcast 직후 오프라인이 되어도 된다.
+
+- [ ] NUT-XX에 선택 기능 추가: quote 요청 `lockup.script`, settings `auto_settle_onchain`, 스크립트 검증 에러 코드
+- [ ] processor: quote 생성 시 스크립트가 `H`를 포함하는지 검증, LND ChainNotifier로 lockup 감시, claim tx에서 preimage 추출, 기존 settle 경로로 정산, 감시 상태 SQLite 저장과 재시작 복구
+- [ ] 스왑 클라이언트가 quote 요청에 `lockup`을 실어 보냄
+- [ ] regtest 시나리오: 워처 없이 사용자 오프라인, mint가 자동 settle, 사용자는 나중에 발행
+- [ ] 데모 장면 추가
+
+설계 메모:
+- 등록은 quote 생성 요청에 포함한다. 사용자는 `createnormalswap`으로 lockup 스크립트를 quote 생성 전에 받으므로 추가 호출이 없다. `/settle` 바디에 넣는 방식은 settle 의미가 섞여 쓰지 않는다.
+- 새 신뢰는 거의 없다. 사용자는 이미 mint를 신뢰하고(수탁형), mint는 `sha256(P) == H`를 검사하며, 발행은 여전히 NUT-20 서명이 필요하다. mint에게 settle은 손익 중립이다.
+- 외부 `/settle`은 유지한다. 자동 settle과 멱등으로 공존한다.
+- submarine swap 전용 기능이다. preimage 보유자가 직접 `/settle`하는 에스크로에는 필요 없다.
+
 ## 먼저 확인할 위험
 
 | 위험 | 확인 시점 | 실패 시 |
@@ -160,9 +176,38 @@ Writer 태스크는 하나씩, 테스트가 통과해야 리뷰로 넘긴다.
 | T11 | Electrum 스왑 스크립트 | T2, T10 |
 | T12 | E2E regtest 테스트 | T11 |
 | T13 | watcher 사이드카 | T12 |
+| T13b | 키 없는 watch 파일, 여러 스왑 동시 감시 | T13 |
+| T14 | 데모 스크립트 | T13b |
+| T15a | NUT-XX lockup 자동 settle, processor 구현 | T14 |
+| T15b | 스왑 클라이언트 `lockup` 전송, regtest와 데모 | T15a |
 
 ## 미결
 
-- [ ] processor 저장소를 CDK fork 안에 둘지 별도 crate로 둘지
-- [ ] Electrum 스왑 스크립트를 플러그인으로 만들지 독립 스크립트로 둘지
+- [x] processor 저장소: CDK fork 안 `crates/cdk-lnd-hold`
+- [x] Electrum 스왑 스크립트: 독립 스크립트 `contrib/bolt11_hold_swap/`
 - [ ] NUT-XX를 `cashubtc/nuts`에 draft PR로 올릴 시점
+- [ ] 발표 자료 (보류)
+
+## 향후: 조기 취소 `/cancel` (보류)
+
+현재 스펙에서는 아무도 취소를 요청할 수 없다. mint가 `settle_deadline`이 지나야 취소한다. 스왑에서는 문제가 없지만, "거래가 깨졌으니 지금 돌려줘야 하는" 경우가 흔한 용도에서는 지불자 돈이 최대 3~4일 묶인다.
+
+제안:
+- quote 생성 시 취소 권한 공개키를 묶는다(NUT-20과 같은 방식).
+- `POST /v1/mint/quote/bolt11_hold/{quote_id}/cancel`에 그 키의 서명을 보내면, mint는 `HELD`인 HTLC를 즉시 취소하고 `CANCELLED`로 바꾼다.
+- settle은 preimage로, cancel은 취소 키 서명으로 한다. preimage가 저장된 뒤에는 취소할 수 없다.
+
+`bolt11_hold`는 지불자, preimage 보유자, 수령자(NUT-20 키)를 분리하므로, 판정자는 LN 노드 없이 hold invoice 기반 프로토콜을 운영할 수 있다.
+
+| 유즈케이스 | 묶는 돈 | settle | cancel |
+| --- | --- | --- | --- |
+| Electrum submarine swap (이번 POC) | 스왑 서버의 LN 결제 | 온체인 claim으로 preimage 공개 | funding 전 사용자가 포기 |
+| P2P 거래 에스크로 (Mostro, RoboSats) | 판매자의 판매 대금 | 판매자가 법정화폐 수령 확인 | 구매자 미송금, 거래 취소, 분쟁에서 판매자 승소 |
+| 거래 보증금(본드) (RoboSats) | 메이커·테이커 보증금 | 위반 시 몰수 | 정상 완료 시 반환 (대부분) |
+| 조건부 결제 (프리랜서, 마켓플레이스) | 구매 대금 | 납품 확인 | 납품 실패, 주문 취소 |
+| 예약·디파짓 (숙소, 렌탈) | 보증금 | 파손 등으로 차감 | 문제없이 반납 |
+| 베팅·예측시장 | 참가자 판돈 | 결과 확정 | 경기 무효, 오라클 실패 |
+
+한계:
+- 보류 기간 상한: CLTV 432~576이면 약 3~4일. 더 긴 분쟁이나 예약에는 맞지 않는다.
+- 판정자 신뢰: preimage와 취소 키를 가진 쪽을 믿어야 한다. 원래 에스크로 구조와 같다.
