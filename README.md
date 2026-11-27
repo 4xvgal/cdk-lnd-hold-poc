@@ -49,9 +49,15 @@ scripts/m1-live.sh               # same as poc-case.sh m1
 scripts/demo-tui.sh              # Textual TUI, scenario buttons run poc-case.sh live
 scripts/demo-tui.sh --replay electrum/contrib/bolt11_hold_swap/fixtures/events/happy.jsonl --speed 5
 scripts/demo-tui.sh --follow <events.jsonl>
+scripts/demo-tui.sh --pace 3        # hold each step on screen for 3 s (0 = off, default 1.5)
+scripts/demo-tui.sh --step          # space shows the next step, p pauses
 ```
 
 The TUI only reads the events stream (`electrum/contrib/bolt11_hold_swap/EVENTS.md`).
+Three actor cards (client, swap server, mint) show holdings, locks and knowledge, and a
+message lane below them draws one arrow row per event, highlighting the acting card.
+It paces the display only: `--pace` never slows the run itself, and `height` events
+move the height bar's `now` marker while the run continues.
 Live scenarios write to `$POC_STACK_STATE/run/tui-<case>-<pid>.jsonl` and the footer
 shows the run's `RESULT` line. Textual is pinned in
 `electrum/contrib/bolt11_hold_swap/tui/requirements.txt`; its headless tests need no
