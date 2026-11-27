@@ -117,9 +117,9 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 
 ### M2. 스왑 E2E
 
-- [ ] Cashu CLI: quote, settle, mint
-- [ ] Electrum 스왑 스크립트
-- [ ] deadline 검증 실패 시 funding tx를 보내지 않는다
+- [x] Cashu CLI: quote, settle, mint
+- [x] Electrum 스왑 스크립트
+- [x] deadline 검증 실패 시 funding tx를 보내지 않는다
 
 **완료 기준:** 사용자 스크립트 한 번 실행으로 온체인 BTC를 보내고 ecash를 받는다. regtest 스크립트에 테스트로 추가한다.
 
