@@ -19,6 +19,6 @@ Multi-agent loop run via Herdr panes.
 - Tests must pass before review.
 - Only Orchestrator talks to the user.
 - Timeouts: use half of the current values. Only builds get long timeouts; command runs use short, heuristic timeouts. Block-mining waits may keep their current values.
-- No code comments. Writer does not add comments; reviewers flag any added comment as an issue.
+- No code comments. Writer does not add comments; reviewers flag any added comment as an issue. Exception: `///` doc comments required by a crate's `missing_docs` lint.
 - Agent-to-agent messages (tasks, diffs, reviews, reports) are in English. Orchestrator dispatches and collects them through Herdr (`herdr agent prompt` / `herdr agent read`).
 - Fresh sessions per commit: Writer, Iterative reviewer, and Final reviewer each start a new session for every commit. No session is reused across commits.
