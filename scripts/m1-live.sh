@@ -48,13 +48,41 @@ preimage_hash() {
 }
 
 check_mint_info() {
-    local methods
+    local methods method
     methods=$(curl -fsS --max-time 5 "$MINT_URL/v1/info" | jq -r '[.nuts["4"].methods[].method] | join(",")')
     if [[ $methods == *bolt11_hold* ]]; then
         pass "mintd exposes bolt11_hold in /v1/info"
     else
         fail "mintd does not list bolt11_hold in /v1/info (methods: $methods)"
     fi
+
+    method=$(curl -fsS --max-time 5 "$MINT_URL/v1/info" \
+        | jq -c '.nuts["4"].methods[] | select(.method == "bolt11_hold")')
+    if jq -e '.options.auto_settle_onchain == true
+        and (.options.settle_margin_blocks | type) == "number"
+        and (.options.max_pending_quotes | type) == "number"' <<< "$method" > /dev/null; then
+        pass "bolt11_hold advertises auto_settle_onchain, settle_margin_blocks and max_pending_quotes: $method"
+    else
+        fail "bolt11_hold does not advertise its options in /v1/info: $method"
+    fi
+}
+
+check_quote_limit() {
+    local attempt hash code
+
+    step "max_pending_quotes"
+    restart_mintd "$DEFAULT_MARGIN" 1
+    for attempt in 1 2 3 4 5; do
+        hash=$(preimage_hash "$(new_preimage)")
+        code=$(post_quote "$hash" $CLTV "$STATE/limit.json")
+        if [[ $code == 400 && $(jq -r '.code' "$STATE/limit.json") == 20018 ]]; then
+            pass "20018 quote creation above max_pending_quotes 1"
+            return 0
+        fi
+        log "attempt $attempt: quote creation returned $code $(jq -c . "$STATE/limit.json"), retrying the limit check"
+        sleep 2
+    done
+    fail "max_pending_quotes 1 did not reject quote creation -> $code $(jq -c . "$STATE/limit.json")"
 }
 
 post_quote() {
@@ -267,6 +295,7 @@ main() {
     restart_mintd "$DEFAULT_MARGIN"
     check_mint_info
     run_flow
+    check_quote_limit
 
     step "summary"
     log "passed: $PASSED failed: $FAILED"

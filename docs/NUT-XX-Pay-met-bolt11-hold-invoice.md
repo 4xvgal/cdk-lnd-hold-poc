@@ -296,11 +296,11 @@ A mint that supports [NUT-17][17] for this method uses the `SubscriptionKind` `b
 
 ## Mint Settings
 
-The following options **MUST** be set:
+The options below are carried in the `options` object of the `bolt11_hold` entry of the [NUT-04][04] mint method settings, which the mint advertises in `GET /v1/info` under `nuts.4.methods`. The following options **MUST** be set:
 
 - `min_final_cltv_expiry_delta` and `max_final_cltv_expiry_delta` bound the final CLTV delta a wallet can request. The minimum is used when the request omits it.
 - `settle_margin_blocks` is the number of blocks the mint subtracts from the lowest HTLC expiry height to compute `settle_deadline`.
-- `max_pending_quotes` is the maximum number of `"UNPAID"` or `"HELD"` quotes the mint accepts across all users.
+- `max_pending_quotes` is the maximum number of `"UNPAID"` or `"HELD"` quotes the mint accepts across all users. When the mint holds that many, it **MUST** reject a new quote request with error code `20018`. Quotes that are `"SETTLED"` or `"CANCELLED"` do not count, and a mint that watches the lockup of a quote counts that quote too.
 - `auto_settle_onchain` is `true` when the mint settles a quote from the lockup given in its request, as described in [Lockup auto-settle](#lockup-auto-settle). A wallet **MUST NOT** send `lockup` to a mint that does not advertise `true`.
 
 ### Example `MintMethodSetting`
@@ -332,6 +332,7 @@ The following options **MUST** be set:
 | 20015 | Payment hash already used                        |
 | 20016 | Final CLTV expiry delta outside of allowed range |
 | 20017 | Lockup script invalid or not supported           |
+| 20018 | Too many pending quotes                          |
 
 [04]: 04.md
 [17]: 17.md

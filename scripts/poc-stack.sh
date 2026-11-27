@@ -14,6 +14,7 @@ MINT_URL_QUOTE=$MINT_URL/v1/mint/quote/bolt11_hold
 BITCOIN_CLI="bitcoin-cli -rpcuser=doggman -rpcpassword=donkey -rpcport=18554 -regtest"
 MNEMONIC="abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 DEFAULT_MARGIN=22
+DEFAULT_MAX_PENDING_QUOTES=100
 
 export PATH=$ELECTRUM/env/bin:$PATH
 
@@ -204,6 +205,10 @@ current_margin() {
     cat "$STATE/mint-margin" 2> /dev/null || printf '%s\n' "$DEFAULT_MARGIN"
 }
 
+current_max_pending() {
+    cat "$STATE/mint-max-pending" 2> /dev/null || printf '%s\n' "$DEFAULT_MAX_PENDING_QUOTES"
+}
+
 bin_stamps() {
     stat -c %Y "$CDK/target/debug/cdk-mintd" "$CDK/target/debug/cdk-payment-processor" | tr '\n' ' '
 }
@@ -315,10 +320,11 @@ build() {
 }
 
 start_processor() {
-    local settle_margin=${1:-$DEFAULT_MARGIN}
-    step "cdk-payment-processor (LND hold, settle_margin_blocks $settle_margin)"
+    local settle_margin=${1:-$DEFAULT_MARGIN} max_pending=${2:-$DEFAULT_MAX_PENDING_QUOTES}
+    step "cdk-payment-processor (LND hold, settle_margin_blocks $settle_margin, max_pending_quotes $max_pending)"
     lnd_credentials
     printf '%s\n' "$settle_margin" > "$STATE/mint-margin"
+    printf '%s\n' "$max_pending" > "$STATE/mint-max-pending"
     cd "$STATE"
     CDK_PAYMENT_PROCESSOR_BACKEND=LND_HOLD \
     CDK_PAYMENT_PROCESSOR_LISTEN_HOST=127.0.0.1 \
@@ -328,6 +334,7 @@ start_processor() {
     CDK_PAYMENT_PROCESSOR_LND_MACAROON_FILE=$STATE/admin.macaroon \
     CDK_PAYMENT_PROCESSOR_LND_HOLD_SETTLE_DB_PATH=$STATE/settle.sqlite \
     CDK_PAYMENT_PROCESSOR_LND_HOLD_SETTLE_MARGIN_BLOCKS=$settle_margin \
+    CDK_PAYMENT_PROCESSOR_LND_HOLD_MAX_PENDING_QUOTES=$max_pending \
     nohup "$CDK/target/debug/cdk-payment-processor" --enable-logging > "$STATE/payment-processor.log" 2>&1 &
     wait_for_tcp 127.0.0.1 $PROCESSOR_PORT 60
     log "payment processor listening on $PROCESSOR_PORT"
@@ -388,20 +395,26 @@ lnd_credentials_current() {
 }
 
 restart_mintd() {
-    local settle_margin=${1:-$DEFAULT_MARGIN}
-    if [[ $(current_margin) == "$settle_margin" ]] && mint_has_hold && lnd_credentials_current \
+    local settle_margin=${1:-$DEFAULT_MARGIN} max_pending=${2:-$DEFAULT_MAX_PENDING_QUOTES}
+    if [[ $(current_margin) == "$settle_margin" ]] && [[ $(current_max_pending) == "$max_pending" ]] \
+        && mint_has_hold && lnd_credentials_current \
         && bins_current && port_open 127.0.0.1 "$PROCESSOR_PORT"; then
-        log "mint already runs settle_margin_blocks $settle_margin, no restart"
+        log "mint already runs settle_margin_blocks $settle_margin, max_pending_quotes $max_pending, no restart"
         return 0
     fi
     stop_mintd
-    start_processor "$settle_margin"
+    start_processor "$settle_margin" "$max_pending"
     start_mintd
 }
 
 stack_up() {
     mkdir -p "$STATE" "$RUNS"
     if stack_healthy; then
+        if needs_build; then
+            log "sources are newer than the mint binaries, rebuilding and restarting the mint"
+            build
+            restart_mintd "$(current_margin)" "$(current_max_pending)"
+        fi
         log "stack already healthy, reusing it"
         return 0
     fi
