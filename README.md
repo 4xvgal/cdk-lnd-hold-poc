@@ -45,6 +45,16 @@ scripts/demo.sh                  # live demo, Enter between scenes
 scripts/demo.sh --no-pause       # unattended, exit 1 on failure
 scripts/demo.sh --background     # prints the demo log path, see poc-wait.sh
 scripts/m1-live.sh               # same as poc-case.sh m1
+
+scripts/demo-tui.sh              # Textual TUI, scenario buttons run poc-case.sh live
+scripts/demo-tui.sh --replay electrum/contrib/bolt11_hold_swap/fixtures/events/happy.jsonl --speed 5
+scripts/demo-tui.sh --follow <events.jsonl>
 ```
+
+The TUI only reads the events stream (`electrum/contrib/bolt11_hold_swap/EVENTS.md`).
+Live scenarios write to `$POC_STACK_STATE/run/tui-<case>-<pid>.jsonl` and the footer
+shows the run's `RESULT` line. Textual is pinned in
+`electrum/contrib/bolt11_hold_swap/tui/requirements.txt`; its headless tests need no
+stack: `electrum/env/bin/python -m pytest electrum/contrib/bolt11_hold_swap/tui`.
 
 All keys and mnemonics in the scripts are regtest test values.
