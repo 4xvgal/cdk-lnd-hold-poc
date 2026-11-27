@@ -188,7 +188,8 @@ Writer 태스크는 하나씩, 테스트가 통과해야 리뷰로 넘긴다.
 | T13b | 키 없는 watch 파일, 여러 스왑 동시 감시 | T13 |
 | T14 | 데모 스크립트 | T13b |
 | T15a | NUT-XX lockup 자동 settle, processor 구현 | T14 |
-| T15b | 스왑 클라이언트 `lockup` 전송, regtest와 데모 | T15a |
+| T15t | 테스트 스크립트 개선: 스택 재사용, 케이스 단위 실행, 진행 스트리밍 | T15a |
+| T15b | 스왑 클라이언트 `lockup` 전송, regtest와 데모 | T15t |
 | T16 | 이벤트 계층 (JSONL) | T15b |
 | T17 | Textual TUI와 헤드리스 테스트 | T16 |
 
