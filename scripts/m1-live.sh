@@ -2,7 +2,6 @@
 set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-export POC_STACK_STATE=${POC_STACK_STATE:-/tmp/m1-live}
 source "$ROOT/scripts/poc-stack.sh"
 
 SECRET_KEY=0000000000000000000000000000000000000000000000000000000000000003
@@ -264,16 +263,29 @@ run_flow() {
 }
 
 main() {
-    trap 'on_error $LINENO' ERR
     stack_up
+    restart_mintd "$DEFAULT_MARGIN"
     check_mint_info
     run_flow
 
     step "summary"
     log "passed: $PASSED failed: $FAILED"
     if ((FAILED > 0)); then
-        exit 1
+        return 1
     fi
 }
 
-main "$@"
+if [[ -n ${POC_RUN_LOG:-} ]]; then
+    main "$@"
+else
+    start_run m1
+    finish() {
+        rc=$?
+        trap - EXIT
+        if ((rc == 0)); then end_run PASS; else end_run FAIL; fi
+        exit "$rc"
+    }
+    trap finish EXIT
+    trap 'on_error $LINENO' ERR
+    main "$@"
+fi

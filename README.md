@@ -22,10 +22,28 @@ git clone -b poc/bolt11-hold https://github.com/4xvgal/electrum
 
 Requires bitcoind, Docker (`lightninglabs/lnd:v0.21.8-beta`), Rust, and an Electrum venv at `electrum/env` with ElectrumX (`ELECTRUMX_SRC`).
 
+Long commands write timestamped steps to `$POC_STACK_STATE/run/<name>.<id>.log` (default `/tmp/poc-stack/run`, one file per run) and end with `RESULT <name> PASS|FAIL <seconds>`.
+
 ```bash
-scripts/demo.sh             # live demo, Enter between scenes
-scripts/demo.sh --no-pause  # unattended, exit 1 on failure
-scripts/m1-live.sh          # mint flow and error codes 20011-20016
+scripts/poc-stack.sh up          # bring up or reuse a healthy stack (seconds if it is up)
+scripts/poc-stack.sh status      # one line per component, exit 0 only if all healthy
+scripts/poc-stack.sh build       # build the CDK binaries, skipped when up to date
+scripts/poc-stack.sh down
+
+scripts/poc-case.sh happy        # onchain BTC -> ecash
+scripts/poc-case.sh offline      # user offline, watcher settles
+scripts/poc-case.sh held         # no watcher, deadline passes
+scripts/poc-case.sh abort        # deadline check refuses to fund
+scripts/poc-case.sh m1           # mint flow and error codes 20011-20017
+scripts/poc-case.sh stack        # up + bolt11_hold advertised
+
+log=$(scripts/poc-case.sh --background held)
+scripts/poc-wait.sh "$log" --timeout 240   # default 600s
+
+scripts/demo.sh                  # live demo, Enter between scenes
+scripts/demo.sh --no-pause       # unattended, exit 1 on failure
+scripts/demo.sh --background     # prints the demo log path, see poc-wait.sh
+scripts/m1-live.sh               # same as poc-case.sh m1
 ```
 
 All keys and mnemonics in the scripts are regtest test values.
