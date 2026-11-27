@@ -31,6 +31,7 @@ scripts/poc-stack.sh build       # build the CDK binaries, skipped when up to da
 scripts/poc-stack.sh down
 
 scripts/poc-case.sh happy        # onchain BTC -> ecash
+scripts/poc-case.sh auto         # user offline, mint settles from the lockup
 scripts/poc-case.sh offline      # user offline, watcher settles
 scripts/poc-case.sh held         # no watcher, deadline passes
 scripts/poc-case.sh abort        # deadline check refuses to fund

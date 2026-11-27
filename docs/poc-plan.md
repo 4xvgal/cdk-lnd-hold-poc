@@ -135,11 +135,11 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 
 워처를 따로 두지 않고 mint가 직접 lockup을 감시해 settle한다. 사용자는 funding broadcast 직후 오프라인이 되어도 된다.
 
-- [ ] NUT-XX에 선택 기능 추가: quote 요청 `lockup.script`, settings `auto_settle_onchain`, 스크립트 검증 에러 코드
-- [ ] processor: quote 생성 시 스크립트가 `H`를 포함하는지 검증, LND ChainNotifier로 lockup 감시, claim tx에서 preimage 추출, 기존 settle 경로로 정산, 감시 상태 SQLite 저장과 재시작 복구
-- [ ] 스왑 클라이언트가 quote 요청에 `lockup`을 실어 보냄
-- [ ] regtest 시나리오: 워처 없이 사용자 오프라인, mint가 자동 settle, 사용자는 나중에 발행
-- [ ] 데모 장면 추가
+- [x] NUT-XX에 선택 기능 추가: quote 요청 `lockup.script`, settings `auto_settle_onchain`, 스크립트 검증 에러 코드
+- [x] processor: quote 생성 시 스크립트가 `H`를 포함하는지 검증, LND ChainNotifier로 lockup 감시, claim tx에서 preimage 추출, 기존 settle 경로로 정산, 감시 상태 SQLite 저장과 재시작 복구
+- [x] 스왑 클라이언트가 quote 요청에 `lockup`을 실어 보냄
+- [x] regtest 시나리오: 워처 없이 사용자 오프라인, mint가 자동 settle, 사용자는 나중에 발행
+- [x] 데모 장면 추가
 
 설계 메모:
 - 등록은 quote 생성 요청에 포함한다. 사용자는 `createnormalswap`으로 lockup 스크립트를 quote 생성 전에 받으므로 추가 호출이 없다. `/settle` 바디에 넣는 방식은 settle 의미가 섞여 쓰지 않는다.
@@ -190,7 +190,7 @@ Writer 태스크는 하나씩, 테스트가 통과해야 리뷰로 넘긴다.
 | T15a | NUT-XX lockup 자동 settle, processor 구현 | T14 |
 | T15t | 테스트 스크립트 개선: 스택 재사용, 케이스 단위 실행, 진행 스트리밍 | T15a |
 | T15b | 스왑 클라이언트 `lockup` 전송, regtest와 데모 | T15t |
-| T15c | `max_pending_quotes` 적용, `/v1/info`에 custom method 옵션(`auto_settle_onchain` 등) 노출 | T15a |
+| T15c | `max_pending_quotes` 적용, `/v1/info`에 custom method 옵션(`auto_settle_onchain` 등) 노출, 클라이언트가 `--mint-auto-settle` 전에 광고 확인 | T15a |
 | T16 | 이벤트 계층 (JSONL) | T15b |
 | T17 | Textual TUI와 헤드리스 테스트 | T16 |
 

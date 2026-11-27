@@ -5,10 +5,11 @@ SELF=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_S
 ROOT=$(cd -- "$(dirname -- "$SELF")/.." && pwd)
 source "$ROOT/scripts/poc-stack.sh"
 
-SCENE_CASES=(stack happy offline held abort)
+SCENE_CASES=(stack happy auto offline held abort)
 SCENE_TITLES=(
     "stack up"
     "happy swap: onchain BTC becomes ecash"
+    "mint auto-settle: the user goes offline, no watcher"
     "user offline: a key-less watcher settles"
     "no watcher: the deadline passes"
     "safety abort: the deadline check refuses to fund"
@@ -16,12 +17,14 @@ SCENE_TITLES=(
 SCENE_NOTES=(
     "bitcoind, ElectrumX, the swapserver, the mint LND, the hold processor and cdk-mintd come up; the mint advertises bolt11_hold."
     "the user swaps 400000 sat: quote HELD, deadline check, funding broadcast, bob claims with the preimage, the client settles and ecash is minted."
+    "the user sends the lockup script in the quote and exits after the funding broadcast; the mint watches the lockup, settles from bob's claim and the user mints later."
     "the user exits after the funding broadcast; the watcher reads the key-less watch file, settles from bob's claim, and the user mints later."
     "no watcher runs, bob claims the lockup onchain, the mint cancels at settle_deadline and the user loses the lockup."
     "the mint accepts the payment only until a deadline below the locktime: the client refuses to fund, nothing is broadcast and the balance is unchanged."
 )
 TABLE_ROWS=(
     "happy swap|400000 sat onchain became ecash, mint quote SETTLED"
+    "mint auto-settle|the mint settled from the lockup, the user minted later"
     "user offline|the key-less watcher settled, the user minted later"
     "no watcher|quote CANCELLED, bob claimed onchain, the user lost the lockup"
     "safety abort|the deadline check failed, nothing broadcast, no balance change"
@@ -29,7 +32,7 @@ TABLE_ROWS=(
 NO_PAUSE=0
 
 usage() {
-    printf 'usage: %s [--no-pause] [--scene 0-4] [--background]\n' "$0"
+    printf 'usage: %s [--no-pause] [--scene 0-5] [--background]\n' "$0"
 }
 
 banner() {
@@ -57,7 +60,7 @@ main() {
         printf 'FAILED: the stack did not come up\n' >&2
         exit 1
     fi
-    for index in 1 2 3 4; do
+    for index in 1 2 3 4 5; do
         banner "$index"
         if run_scene "$index"; then
             results+=("PASS")
@@ -67,16 +70,16 @@ main() {
         fi
     done
     printf '\n\033[1m== demo summary ==\033[0m\n'
-    printf '%-14s %-63s %s\n' "SCENE" "WHAT HAPPENED" "RESULT"
+    printf '%-16s %-63s %s\n' "SCENE" "WHAT HAPPENED" "RESULT"
     index=0
     for row in "${TABLE_ROWS[@]}"; do
         name=${row%%|*}
         outcome=${row#*|}
-        printf '%-14s %-63s %s\n' "$name" "$outcome" "${results[$index]}"
+        printf '%-16s %-63s %s\n' "$name" "$outcome" "${results[$index]}"
         index=$((index + 1))
     done
     if ((status == 0)); then
-        printf '\nall four scenes passed\n'
+        printf '\nall five scenes passed\n'
     else
         printf '\nnot all scenes passed\n' >&2
     fi

@@ -10,7 +10,7 @@ cd "$poc_electrum"
 export PATH=$poc_electrum/env/bin:$PATH
 
 usage() {
-    printf 'usage: %s [--background] <stack|happy|offline|held|abort|m1>\n' "$0" >&2
+    printf 'usage: %s [--background] <stack|happy|auto|offline|held|abort|m1>\n' "$0" >&2
     exit 2
 }
 
@@ -23,6 +23,7 @@ run_case() {
             log "mint $MINT_URL advertises bolt11_hold"
             ;;
         happy) poc_case_swap ;;
+        auto) poc_case_auto ;;
         offline) poc_case_offline ;;
         held) poc_case_held_deadline ;;
         abort) poc_case_deadline_abort ;;
