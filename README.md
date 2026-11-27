@@ -5,6 +5,40 @@ POC for NUT-XX `bolt11_hold`: an Electrum user swaps on-chain BTC for Cashu ecas
 - Spec: [docs/NUT-XX-Pay-met-bolt11-hold-invoice.md](docs/NUT-XX-Pay-met-bolt11-hold-invoice.md)
 - Plan: [docs/poc-plan.md](docs/poc-plan.md)
 
+## Demo
+
+Recorded on regtest with the demo TUI (`scripts/demo-tui.sh`): client, swap server and mint cards on top, one message arrow per step below, and the block height bar with the locktime `T` and the settle deadline `D`.
+
+| Scenario | Video | What happens |
+| --- | --- | --- |
+| happy | [videos/happy.mp4](videos/happy.mp4) | The user funds the lockup, the swap server claims it on-chain and reveals the preimage, the user settles the held HTLC and mints 400,000 sat of ecash. |
+| auto | [videos/auto.mp4](videos/auto.mp4) | The user goes offline right after funding. Nobody calls `/settle`: the mint watches the lockup, reads the preimage from the swap server's claim and settles by itself. The user mints later. |
+
+## What was built
+
+A `bolt11_hold` payment method for Cashu mints, backed by an LND hold invoice.
+
+- **Payment processor** (`cdk/crates/cdk-lnd-hold`, served over `cdk-payment-processor` gRPC): creates hold invoices, reports `HELD` with a `settle_deadline`, settles with a preimage, cancels at the deadline, and persists state so it recovers after a restart.
+- **Mint side** (`cdk-mintd`, `cdk-axum`): the `bolt11_hold` quote, `POST /v1/mint/quote/bolt11_hold/{quote_id}/settle`, error codes 20011-20018, and the method's options in `/v1/info`.
+- **Mint auto-settle (optional)**: the quote can carry the on-chain lockup script. The mint checks that it commits to the payment hash, watches it through LND ChainNotifier, and settles when a spend reveals the preimage, so the user can go offline after funding.
+- **Swap client** (`electrum/contrib/bolt11_hold_swap`): an on-chain only Electrum user swaps BTC for ecash through an unmodified Electrum swap server. It checks the deadline against the locktime before funding, and can hand settlement to a key-less watcher or to the mint.
+- **Demo tooling**: regtest stack scripts, per-scenario E2E cases, a JSONL event stream and the Textual TUI.
+
+## Use cases
+
+A hold invoice lets a payment arrive and stay locked until someone reveals the preimage (settle) or it is cancelled. `bolt11_hold` brings that to Cashu: the payer, the preimage holder and the recipient of the ecash (NUT-20 key) can be different parties, and none of them needs to run a Lightning node.
+
+| Use case | Locked funds | Settled when | Cancelled when |
+| --- | --- | --- | --- |
+| Submarine swap, on-chain to ecash (this POC) | The swap server's Lightning payment | The swap server claims the on-chain lockup and reveals the preimage | The deadline passes without a preimage |
+| P2P trade escrow (Mostro, RoboSats) | The seller's trade amount | The seller confirms the fiat payment | The buyer never pays, the trade is cancelled, or a dispute is decided for the seller |
+| Trade bonds (RoboSats) | Maker and taker bonds | A party breaks the trade rules | The trade completes normally |
+| Conditional payments (freelance, marketplaces) | The purchase amount | Delivery is confirmed | Delivery fails or the order is cancelled |
+| Deposits (rentals, bookings) | The deposit | Damage or a no-show is charged | The item or booking is returned without issues |
+| Betting and prediction markets | The stakes | The outcome is settled | The event is void or the oracle fails |
+
+Only the submarine swap is implemented. The other cases need an early cancel by an authorised party; the spec today cancels only at `settle_deadline` (see the `/cancel` proposal in [docs/poc-plan.md](docs/poc-plan.md)). A hold is limited to the HTLC's CLTV, about 3 to 4 days.
+
 ## Repositories
 
 | Path | Repository | Branch |
