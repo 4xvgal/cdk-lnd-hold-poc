@@ -147,6 +147,15 @@ Electrum의 현재 normal swap 흐름(`electrum/submarine_swaps.py` `normal_swap
 - 외부 `/settle`은 유지한다. 자동 settle과 멱등으로 공존한다.
 - submarine swap 전용 기능이다. preimage 보유자가 직접 `/settle`하는 에스크로에는 필요 없다.
 
+### M5. 데모 TUI
+
+regtest 데모를 Textual TUI로 보여준다. UI와 로직을 분리해 둘 다 헤드리스로 테스트한다.
+
+- [ ] 이벤트 계층: 스왑 클라이언트가 단계별 JSONL 이벤트 출력 (`quote_created`, `held`, `funded`, `claimed`, `settled`, `minted`, 실패와 중단 포함). regtest E2E에서 이벤트 순서와 값 단언
+- [ ] Textual TUI: 온체인 잔액, 진행 타임라인(HELD 시 deadline 대 locktime 강조), ecash 잔액, 시나리오 버튼
+- [ ] 헤드리스 테스트: 녹화한 이벤트 파일로 `App.run_test()` + 스냅샷 테스트 (regtest 스택 불필요)
+- [ ] 마무리 장면(선택): ecash 토큰을 cashu.me에서 수령. 브라우저에서 로컬 mint 접근과 CORS 확인 후 결정
+
 ## 먼저 확인할 위험
 
 | 위험 | 확인 시점 | 실패 시 |
@@ -180,6 +189,8 @@ Writer 태스크는 하나씩, 테스트가 통과해야 리뷰로 넘긴다.
 | T14 | 데모 스크립트 | T13b |
 | T15a | NUT-XX lockup 자동 settle, processor 구현 | T14 |
 | T15b | 스왑 클라이언트 `lockup` 전송, regtest와 데모 | T15a |
+| T16 | 이벤트 계층 (JSONL) | T15b |
+| T17 | Textual TUI와 헤드리스 테스트 | T16 |
 
 ## 미결
 
